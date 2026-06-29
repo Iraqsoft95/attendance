@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>منظومة إدارة الدوام والرواتب المتقدمة - نسخة مصلحة بالكامل</title>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --text-color: #f8fafc;
+            --primary: #38bdf8;
+            --success: #22c55e;
+            --warning: #eab308;
+            --danger: #ef4444;
+            --border: #334155;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background-color: var(--bg-color); color: var(--text-color); padding: 20px; }
+        .container { max-width: 1300px; margin: 0 auto; }
+        h1 { text-align: center; color: var(--primary); margin-bottom: 20px; }
+        
+        /* Dashboard */
+        .dashboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px; margin-bottom: 25px; }
+        .card { background: var(--card-bg); padding: 15px; border: 1px solid var(--border); border-radius: 8px; text-align: center; display: flex; flex-direction: column; justify-content: center; }
+        .card label { display: block; font-size: 13px; color: #94a3b8; margin-bottom: 5px; font-weight: bold; }
+        .card .value { font-size: 18px; font-weight: bold; }
+        .card input { background: #334155; border: 1px solid var(--border); color: white; padding: 6px; border-radius: 4px; width: 100%; text-align: center; margin-top: 5px; }
+        
+        /* Actions Buttons */
+        .actions-bar { display: flex; gap: 10px; margin-bottom: 15px; justify-content: flex-start; }
+        .btn { padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; color: white; display: flex; align-items: center; gap: 5px; }
+        .btn-save { background-color: var(--success); }
+        .btn-clear { background-color: var(--danger); }
+        .btn:hover { opacity: 0.9; }
+
+        /* Table Style */
+        .table-container { overflow-x: auto; background: var(--card-bg); border-radius: 8px; border: 1px solid var(--border); }
+        table { width: 100%; border-collapse: collapse; text-align: right; }
+        th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); }
+        th { background-color: #111827; color: var(--primary); font-size: 14px; }
+        tr:hover { background-color: #243242; }
+        
+        .status-friday { background-color: rgba(239, 68, 68, 0.12); }
+        .status-extra { background-color: rgba(34, 197, 94, 0.12); }
+        
+        input[type="time"], select {
+            background: #334155;
+            border: 1px solid var(--border);
+            color: white;
+            padding: 5px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+            width: 100%;
+        }
+        input[type="time"]::-webkit-calendar-picker-indicator { filter: invert(1); }
+        .bold-blue { color: var(--primary); font-weight: bold; }
+        .bold-yellow { color: var(--warning); font-weight: bold; }
+        .bold-green { color: var(--success); font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>منظومة SPEEDOO لإدارة الدوام (نسخة الخزن والحساب الفوري)</h1>
+        
+        <div class="dashboard">
+            <div class="card">
+                <label>اختر الشهر والسنة</label>
+                <input type="month" id="monthPicker" value="2026-01">
+            </div>
+            <div class="card">
+                <label>مقدار الراتب الأساسي (دينار)</label>
+                <input type="number" id="baseSalaryInput" value="900000" oninput="calculateWageAndTotals()">
+            </div>
+            <div class="card">
+                <label>عدد أيام الدوام بالشهر</label>
+                <input type="number" id="workingDaysInput" value="26" oninput="calculateWageAndTotals()">
+            </div>
+            <div class="card">
+                <label>أجر الساعة المحتسب</label>
+                <div class="value" id="calculatedHourlyRate" style="color: var(--primary);">0 دينار</div>
+            </div>
+            <div class="card" style="border-top: 4px solid #14532d;">
+                <label>الراتب الإجمالي النهائي</label>
+                <div class="value" id="finalTotalSalary" style="color: var(--success); font-size: 22px;">0 دينار</div>
+            </div>
+        </div>
+
+        <div class="actions-bar">
+            <button class="btn btn-save" onclick="saveToLocalStorage()">💾 حفظ التغييرات الحالية</button>
+            <button class="btn btn-clear" onclick="clearCurrentMonthData()">🗑️ تصفير بيانات هذا الشهر</button>
+        </div>
+
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>التاريخ</th>
+                        <th>اليوم</th>
+                        <th>حالة اليوم (اختر)</th>
+                        <th>وقت الدخول</th>
+                        <th>وقت الخروج</th>
+                        <th>ساعات الدوام</th>
+                        <th>الأوفر تايم</th>
+                        <th>أجر اليوم المستحق</th>
+                    </tr>
+                </thead>
+                <tbody id="attendanceBody">
+                    <!-- التوليد التلقائي بالجافاسكربت -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        const monthPicker = document.getElementById('monthPicker');
+        const attendanceBody = document.getElementById('attendanceBody');
+        const baseSalaryInput = document.getElementById('baseSalaryInput');
+        const workingDaysInput = document.getElementById('workingDaysInput');
+        const calculatedHourlyRate = document.getElementById('calculatedHourlyRate');
+        const finalTotalSalary = document.getElementById('finalTotalSalary');
+
+        const getArabicDay = (dayName) => {
+            const days = {
+                'Sunday': 'الأحد', 'Monday': 'الإثنين', 'Tuesday': 'الثلاثاء',
+                'Wednesday': 'الأربعاء', 'Thursday': 'الخميس', 'Friday': 'الجمعة', 'Saturday': 'السبت'
+            };
+            return days[dayName] || dayName;
+        };
+
+        function generateMonthDays() {
+            const currentMonthKey = monthPicker.value;
+            const [year, month] = currentMonthKey.split('-').map(Number);
+            const daysInMonth = new Date(year, month, 0).getDate();
+            
+            const savedData = JSON.parse(localStorage.getItem(`attendance_${currentMonthKey}`)) || {};
+
+            // جلب الميتا أولاً لتثبيت المدخلات العلوية قبل بناء الجدول وحسابه
+            if(savedData.meta) {
+                baseSalaryInput.value = savedData.meta.baseSalary || 900000;
+                workingDaysInput.value = savedData.meta.workingDays || 26;
+            }
+
+            attendanceBody.innerHTML = '';
+
+            for (let i = 1; i <= daysInMonth; i++) {
+                const date = new Date(year, month - 1, i);
+                const dayNameEn = date.toLocaleDateString('en-US', { weekday: 'long' });
+                const dayNameAr = getArabicDay(dayNameEn);
+                const dateStr = `${year}/${String(month).padStart(2, '0')}/${String(i).padStart(2, '0')}`;
+
+                const dayKey = `day_${i}`;
+                const dayData = savedData[dayKey] || {
+                    status: (dayNameEn === 'Friday' ? 'friday' : 'normal'),
+                    timeIn: '',
+                    timeOut: ''
+                };
+
+                const tr = document.createElement('tr');
+                tr.setAttribute('data-day-num', i);
+                tr.className = `status-${dayData.status}`;
+
+                tr.innerHTML = `
+                    <td>${dateStr}</td>
+                    <td>${dayNameEn === 'Friday' ? '<b>الجمعة</b>' : dayNameAr}</td>
+                    <td>
+                        <select class="day-status" onchange="handleStatusChange(this)">
+                            <option value="normal" ${dayData.status === 'normal' ? 'selected' : ''}>يوم دوام عادي</option>
+                            <option value="friday" ${dayData.status === 'friday' ? 'selected' : ''}>عطلة الجمعة</option>
+                            <option value="extra" ${dayData.status === 'extra' ? 'selected' : ''}>يوم إضافي (أوفر تايم كامل)</option>
+                        </select>
+                    </td>
+                    <td><input type="time" class="time-in" value="${dayData.timeIn}" onchange="calculateRowData(this)" ${dayData.status === 'friday' ? 'disabled' : ''}></td>
+                    <td><input type="time" class="time-out" value="${dayData.timeOut}" onchange="calculateRowData(this)" ${dayData.status === 'friday' ? 'disabled' : ''}></td>
+                    <td class="bold-blue hours-cell">0.00</td>
+                    <td class="bold-yellow overtime-cell">0.00</td>
+                    <td class="bold-green day-salary-cell">0 دينار</td>
+                `;
+                attendanceBody.appendChild(tr);
+                
+                calculateRowData(tr.querySelector('.time-in'));
+            }
+
+            calculateWageAndTotals();
+        }
+
+        function handleStatusChange(selectElement) {
+            const row = selectElement.closest('tr');
+            const status = selectElement.value;
+            const timeIn = row.querySelector('.time-in');
+            const timeOut = row.querySelector('.time-out');
+
+            row.className = `status-${status}`;
+            if (status === 'friday') {
+                timeIn.value = ''; timeOut.value = '';
+                timeIn.disabled = true; timeOut.disabled = true;
+            } else {
+                timeIn.disabled = false; timeOut.disabled = false;
+            }
+            calculateRowData(timeIn);
+        }
+
+        function calculateRowData(element) {
+            if(!element) return;
+            const row = element.closest('tr');
+            const status = row.querySelector('.day-status').value;
+            const timeIn = row.querySelector('.time-in').value;
+            const timeOut = row.querySelector('.time-out').value;
+            const hoursCell = row.querySelector('.hours-cell');
+            const overtimeCell = row.querySelector('.overtime-cell');
+
+            if (timeIn && timeOut && status !== 'friday') {
+                const [inH, inM] = timeIn.split(':').map(Number);
+                const [outH, outM] = timeOut.split(':').map(Number);
+                let diffHours = (outH + outM / 60) - (inH + inM / 60);
+                if (diffHours < 0) diffHours = 0;
+
+                hoursCell.textContent = diffHours.toFixed(2);
+                
+                if (status === 'normal') {
+                    overtimeCell.textContent = diffHours > 8 ? (diffHours - 8).toFixed(2) : '0.00';
+                } else if (status === 'extra') {
+                    overtimeCell.textContent = diffHours.toFixed(2);
+                }
+            } else {
+                hoursCell.textContent = '0.00'; overtimeCell.textContent = '0.00';
+            }
+            calculateWageAndTotals();
+        }
+
+        function calculateWageAndTotals() {
+            const baseSalary = parseFloat(baseSalaryInput.value) || 0;
+            const workingDays = parseFloat(workingDaysInput.value) || 1;
+            
+            const dailyRate = baseSalary / workingDays;
+            const hourlyRate = dailyRate / 8;
+
+            // تحديث أجر الساعة على الشاشة فوراً
+            calculatedHourlyRate.textContent = Math.round(hourlyRate).toLocaleString() + ' دينار';
+            let finalTotalSalaryAmount = 0;
+
+            document.querySelectorAll('#attendanceBody tr').forEach(row => {
+                const status = row.querySelector('.day-status').value;
+                const hours = parseFloat(row.querySelector('.hours-cell').textContent) || 0;
+                const overtime = parseFloat(row.querySelector('.overtime-cell').textContent) || 0;
+                const daySalaryCell = row.querySelector('.day-salary-cell');
+                
+                let daySalary = 0;
+
+                if (status === 'normal') {
+                    const regularHours = Math.min(hours, 8);
+                    daySalary = (regularHours * hourlyRate) + (overtime * hourlyRate);
+                } else if (status === 'extra') {
+                    daySalary = hours * hourlyRate;
+                }
+
+                daySalaryCell.textContent = Math.round(daySalary).toLocaleString() + ' دينار';
+                finalTotalSalaryAmount += daySalary;
+            });
+
+            finalTotalSalary.textContent = Math.round(finalTotalSalaryAmount).toLocaleString() + ' دينار';
+            autoSaveData(); // حفظ فوري بعد الحساب
+        }
+
+        function autoSaveData() {
+            const currentMonthKey = monthPicker.value;
+            const dataToSave = {
+                meta: {
+                    baseSalary: baseSalaryInput.value,
+                    workingDays: workingDaysInput.value
+                }
+            };
+
+            document.querySelectorAll('#attendanceBody tr').forEach(row => {
+                const dayNum = row.getAttribute('data-day-num');
+                dataToSave[`day_${dayNum}`] = {
+                    status: row.querySelector('.day-status').value,
+                    timeIn: row.querySelector('.time-in').value,
+                    timeOut: row.querySelector('.time-out').value
+                };
+            });
+
+            localStorage.setItem(`attendance_${currentMonthKey}`, JSON.stringify(dataToSave));
+        }
+
+        function saveToLocalStorage() {
+            autoSaveData();
+            alert("✅ تم حفظ كافة البيانات بنجاح على المتصفح!");
+        }
+
+        function clearCurrentMonthData() {
+            if(confirm("⚠ هل أنت متأكد من رغبتك في تصفير ومسح كافة المدخلات لهذا الشهر؟")) {
+                const currentMonthKey = monthPicker.value;
+                localStorage.removeItem(`attendance_${currentMonthKey}`);
+                generateMonthDays();
+            }
+        }
+
+        monthPicker.addEventListener('change', generateMonthDays);
+        window.onload = generateMonthDays;
+    </script>
+</body>
+</html>
